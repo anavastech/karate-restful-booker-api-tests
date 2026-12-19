@@ -32,6 +32,8 @@ jobs:
     name: Run Karate tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      has-report: ${{ steps.pages-artifact.outcome == 'success' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -55,15 +57,17 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+      # Skip Pages when Maven died before writing a report, so the last good report stays live
       - name: Prepare GitHub Pages site
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        if: ${{ !cancelled() && hashFiles('target/karate-reports/karate-summary.html') != '' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         run: |
           mkdir -p site
           cp -r target/karate-reports/. site/
           cp site/karate-summary.html site/index.html
 
       - name: Upload Pages artifact
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        id: pages-artifact
+        if: ${{ !cancelled() && hashFiles('target/karate-reports/karate-summary.html') != '' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         uses: actions/upload-pages-artifact@v5
         with:
           path: site
@@ -72,7 +76,7 @@ jobs:
     name: Publish report to GitHub Pages
     needs: test
     # Publish on main even when tests fail, so the report shows what broke
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    if: ${{ !cancelled() && needs.test.outputs.has-report == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       pages: write
